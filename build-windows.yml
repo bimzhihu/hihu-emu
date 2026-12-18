@@ -1,0 +1,49 @@
+name: Build Windows (fork Bima)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The fork source travels as bima-emu-source.zip in the repo root
+      # (uploaded through the web UI); unpack it before building.
+      - name: Unpack source
+        shell: pwsh
+        run: |
+          if (Test-Path bima-emu-source.zip) {
+            Expand-Archive -LiteralPath bima-emu-source.zip -DestinationPath .
+          }
+          if (-not (Test-Path bima-emu/Cargo.toml)) { throw 'source not found after unpack' }
+
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Build
+        working-directory: bima-emu
+        run: cargo +stable build --locked --release --features ui
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Compress-Archive -LiteralPath bima-emu/target/release/rustemudroid.exe -DestinationPath bima-emu-windows-x86_64.zip
+          Get-FileHash bima-emu-windows-x86_64.zip -Algorithm SHA256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bima-emu-windows-x86_64
+          path: bima-emu-windows-x86_64.zip
+          if-no-files-found: error
